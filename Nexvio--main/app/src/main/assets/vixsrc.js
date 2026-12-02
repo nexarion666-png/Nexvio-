@@ -40,7 +40,9 @@ function request(url, headers) {
         } else if (contentType.toLowerCase().indexOf("text/html") >= 0) {
           reason = "html-error-page";
         }
-        throw new Error("HTTP " + response.status + " from " + url +
+        // Never expose short-lived signed playlist credentials in diagnostics.
+        var safeUrl = String(url).replace(/([?&](?:token|expires)=)[^&]*/ig, "$1[redacted]");
+        throw new Error("HTTP " + response.status + " from " + safeUrl +
           " [reason=" + reason + "; content-type=" + contentType +
           "; server=" + server + "]");
       });
@@ -50,16 +52,18 @@ function request(url, headers) {
 }
 
 function normalizePlaylistUrl(value) {
-  // Decode escaped URL separators without relying on complex regex patterns.
+  // Decode HTML-escaped query separators before making the signed request.
   var url = String(value || "").trim();
+  url = url.replace(/&amp;/gi, "&").replace(/&#0*38;/gi, "&").replace(/&#x0*26;/gi, "&");
+  url = url.replace(/&quot;/gi, '"').replace(/&#0*39;/gi, "'").replace(/&#x0*27;/gi, "'");
   var backslash = String.fromCharCode(92);
   url = url.split(backslash + "/").join("/");
   url = url.split(backslash).join("/");
-  url = url.replace(/\s/g, "");
+  url = url.replace(/\\s/g, "");
   if (url.indexOf("https:/") === 0 && url.indexOf("https://") !== 0) {
-    url = "https://" + url.substring(7).replace(/^\/+/, "");
+    url = "https://" + url.substring(7).replace(/^\\/+/, "");
   } else if (url.indexOf("http:/") === 0 && url.indexOf("http://") !== 0) {
-    url = "http://" + url.substring(6).replace(/^\/+/, "");
+    url = "http://" + url.substring(6).replace(/^\\/+/, "");
   }
   return url;
 }
@@ -75,7 +79,12 @@ function extractPlaylistData(html) {
   if (isFinite(expirySeconds) && expirySeconds > 0 && expirySeconds * 1000 < Date.now()) {
     throw new Error("Vixsrc returned an expired stream token");
   }
-  return { token: token[1], expires: expires[1], playlist: normalizePlaylistUrl(playlist[1]) };
+  // Remove formatting whitespace from provider token/expiry serialization.
+  return {
+    token: String(token[1]).replace(/\\s/g, ""),
+    expires: String(expires[1]).replace(/\\s/g, ""),
+    playlist: normalizePlaylistUrl(playlist[1])
+  };
 }
 
 function getStreams(tmdbId, mediaType, seasonNum, episodeNum, title, year) {
@@ -126,9 +135,18 @@ function getStreams(tmdbId, mediaType, seasonNum, episodeNum, title, year) {
       var data = resolved.data;
       var masterUrl = data.playlist;
       if (data.token && data.expires) {
-        var separator = masterUrl.indexOf("?") >= 0 ? "&" : "?";
-        masterUrl += separator + "token=" + encodeURIComponent(data.token) +
-          "&expires=" + encodeURIComponent(data.expires) + "&h=1&lang=en";
+        // Add only missing parameters: provider URLs may already contain a
+        // partial or complete signature (for example ?cf=1&token=...).
+        var query = masterUrl.split("?")[1] || "";
+        var hasParam = function (name) {
+          return new RegExp("(?:^|&)" + name + "=", "i").test(query);
+        };
+        var additions = [];
+        if (!hasParam("token")) additions.push("token=" + encodeURIComponent(data.token));
+        if (!hasParam("expires")) additions.push("expires=" + encodeURIComponent(data.expires));
+        if (!hasParam("h")) additions.push("h=1");
+        if (!hasParam("lang")) additions.push("lang=en");
+        if (additions.length) masterUrl += (masterUrl.indexOf("?") >= 0 ? "&" : "?") + additions.join("&");
       }
       console.log("[Vixsrc] Fetching HLS master playlist");
       // Vixsrc's signed playlist endpoint commonly expects requests to originate
