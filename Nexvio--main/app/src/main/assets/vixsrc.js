@@ -59,7 +59,7 @@ function normalizePlaylistUrl(value) {
   var backslash = String.fromCharCode(92);
   url = url.split(backslash + "/").join("/");
   url = url.split(backslash).join("/");
-  url = url.replace(/\\s/g, "");
+  url = url.replace(/\s/g, "");
   if (url.indexOf("https:/") === 0 && url.indexOf("https://") !== 0) {
     url = "https://" + url.substring(7).replace(/^\\/+/, "");
   } else if (url.indexOf("http:/") === 0 && url.indexOf("http://") !== 0) {
@@ -81,8 +81,8 @@ function extractPlaylistData(html) {
   }
   // Remove formatting whitespace from provider token/expiry serialization.
   return {
-    token: String(token[1]).replace(/\\s/g, ""),
-    expires: String(expires[1]).replace(/\\s/g, ""),
+    token: String(token[1]).replace(/\s/g, ""),
+    expires: String(expires[1]).replace(/\s/g, ""),
     playlist: normalizePlaylistUrl(playlist[1])
   };
 }
