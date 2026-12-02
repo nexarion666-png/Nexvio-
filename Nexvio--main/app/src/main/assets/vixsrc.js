@@ -19,7 +19,32 @@ function request(url, headers) {
       "Origin": BASE_URL
     }, headers || {})
   }).then(function (response) {
-    if (!response.ok) throw new Error("HTTP " + response.status + " from " + url);
+    if (!response.ok) {
+      // Keep provider failures diagnosable without exposing signed playlist tokens
+      // or dumping an entire provider error page into the app's diagnostics.
+      return response.text().catch(function () { return ""; }).then(function (body) {
+        var text = String(body || "").toLowerCase();
+        var contentType = response.headers.get("content-type") || "unknown";
+        var server = response.headers.get("server") || "unknown";
+        var cfMitigated = response.headers.get("cf-mitigated") || "";
+        var reason = "provider-error";
+        if (cfMitigated.toLowerCase() === "challenge" ||
+            text.indexOf("just a moment") >= 0 ||
+            text.indexOf("challenge-platform") >= 0 ||
+            text.indexOf("verify you are human") >= 0) {
+          reason = "anti-bot-challenge";
+        } else if (text.indexOf("rate limit") >= 0 || text.indexOf("too many requests") >= 0) {
+          reason = "rate-limited";
+        } else if (text.indexOf("access denied") >= 0 || text.indexOf("forbidden") >= 0) {
+          reason = "access-denied";
+        } else if (contentType.toLowerCase().indexOf("text/html") >= 0) {
+          reason = "html-error-page";
+        }
+        throw new Error("HTTP " + response.status + " from " + url +
+          " [reason=" + reason + "; content-type=" + contentType +
+          "; server=" + server + "]");
+      });
+    }
     return response;
   });
 }
