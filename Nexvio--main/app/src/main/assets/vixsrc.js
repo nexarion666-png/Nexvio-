@@ -61,9 +61,13 @@ function normalizePlaylistUrl(value) {
   url = url.split(backslash).join("/");
   url = url.replace(/\s/g, "");
   if (url.indexOf("https:/") === 0 && url.indexOf("https://") !== 0) {
-    url = "https://" + url.substring(7).replace(/^\\/+/, "");
+    var httpsHost = url.substring(7);
+    while (httpsHost.charAt(0) === "/") httpsHost = httpsHost.substring(1);
+    url = "https://" + httpsHost;
   } else if (url.indexOf("http:/") === 0 && url.indexOf("http://") !== 0) {
-    url = "http://" + url.substring(6).replace(/^\\/+/, "");
+    var httpHost = url.substring(6);
+    while (httpHost.charAt(0) === "/") httpHost = httpHost.substring(1);
+    url = "http://" + httpHost;
   }
   return url;
 }
