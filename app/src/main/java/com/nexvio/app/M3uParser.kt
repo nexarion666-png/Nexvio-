@@ -19,10 +19,11 @@ data class ParsedPlaylist(val channels: List<TvChannel>, val error: String? = nu
 
 object M3uParser {
     private val attributeRegex = Regex("""([\w-]+)\s*=\s*"([^"]*)"""")
+    private val headerRegex = Regex("""^#EXTM3U(?:\s|$)""", RegexOption.IGNORE_CASE)
     fun parse(text: String): ParsedPlaylist {
         if (text.isBlank()) return ParsedPlaylist(emptyList(), "The playlist is empty.")
         val lines = text.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.none { it.equals("#EXTM3U", true) }) return ParsedPlaylist(emptyList(), "This file does not appear to be an M3U playlist.")
+        if (lines.none { headerRegex.containsMatchIn(it) }) return ParsedPlaylist(emptyList(), "This file does not appear to be an M3U playlist.")
         val channels = mutableListOf<TvChannel>()
         var pending: Pending? = null
         for (line in lines) {
