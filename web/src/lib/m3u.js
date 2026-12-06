@@ -6,8 +6,8 @@
 /** Parse the channel metadata subset used by Nexvio's Android M3uParser. @param {string} input @returns {M3uParseResult} */
 export function parseM3uPlaylist(input) {
   if (!input.trim()) return { channels: [], error: 'The playlist is empty.' }
-  const lines = input.replace(/^\uFEFF/, '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-  if (!lines.some(line => line.toUpperCase() === '#EXTM3U')) {
+  const lines = input.split(/\r?\n/).map(line => line.replace(/^\uFEFF/, '').trim()).filter(Boolean)
+  if (!lines.some(line => /^#EXTM3MU?(?:\\s|$)/i.test(line))) {
     return { channels: [], error: 'This file does not appear to be a valid M3U playlist.' }
   }
   /** @type {ParsedTvChannel[]} */
