@@ -20,7 +20,7 @@ https://example.com/two
     }
 
     @Test fun acceptsExtendedM3uHeaderAttributes() {
-        val p = M3uParser.parse("""#EXTM3U url-tvg=\"https://example.com/guide.xml\" x-tvg-url=\"https://example.com/epg\"
+        val p = M3uParser.parse("""#EXTM3U url-tvg="https://example.com/guide.xml" x-tvg-url="https://example.com/epg"
 #EXTINF:-1,News
 https://example.com/news
 """)
