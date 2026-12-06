@@ -21,3 +21,9 @@ test('ignores invalid URLs and deduplicates repeated channels', () => {
   assert.equal(parsed.channels.length, 1)
   assert.equal(parsed.channels[0].url, 'https://media.example/live.m3u8')
 })
+
+test('accepts M3U headers with guide attributes and a UTF-8 BOM', () => {
+  const parsed = parseM3uPlaylist('\uFEFF#EXTM3U url-tvg="https://example.com/guide.xml"\\n#EXTINF:-1,News\\nhttps://media.example/news')
+  assert.equal(parsed.channels.length, 1)
+  assert.equal(parsed.channels[0].name, 'News')
+})
