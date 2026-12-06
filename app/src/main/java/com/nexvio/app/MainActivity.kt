@@ -776,6 +776,8 @@ private suspend fun downloadPlaylist(urlText: String): String = withContext(Disp
         conn.readTimeout = 15_000
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", "Nexvio/1.0 Android")
+        conn.setRequestProperty("Accept", "application/vnd.apple.mpegurl, application/x-mpegURL, audio/x-mpegurl, text/plain, */*")
+        conn.setRequestProperty("Accept-Encoding", "identity")
         conn.connect()
         val code = conn.responseCode
         if (code !in 200..299) throw IllegalStateException("The server returned HTTP $code.")
