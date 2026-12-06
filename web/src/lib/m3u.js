@@ -7,7 +7,7 @@
 export function parseM3uPlaylist(input) {
   if (!input.trim()) return { channels: [], error: 'The playlist is empty.' }
   const lines = input.split(/\r?\n/).map(line => line.replace(/^\uFEFF/, '').trim()).filter(Boolean)
-  if (!lines.some(line => /^#EXTM3MU?(?:\\s|$)/i.test(line))) {
+  if (!lines.some(line => /^#EXTM3U(?:\s|$)/i.test(line))) {
     return { channels: [], error: 'This file does not appear to be a valid M3U playlist.' }
   }
   /** @type {ParsedTvChannel[]} */
