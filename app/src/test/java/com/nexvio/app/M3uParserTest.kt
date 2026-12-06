@@ -19,6 +19,14 @@ https://example.com/two
         assertEquals("Sports: Two!", result.channels[1].name)
     }
 
+    @Test fun acceptsExtendedM3uHeaderAttributes() {
+        val p = M3uParser.parse("""#EXTM3U url-tvg=\"https://example.com/guide.xml\" x-tvg-url=\"https://example.com/epg\"
+#EXTINF:-1,News
+https://example.com/news
+""")
+        assertEquals("News", p.channels.single().name)
+    }
+
     @Test fun supportsNamesWithSpacesAndPunctuation() {
         val p = M3uParser.parse("#EXTM3U\n#EXTINF:-1,Channel: One & Two!\nhttps://example.com/a")
         assertEquals("Channel: One & Two!", p.channels.single().name)
