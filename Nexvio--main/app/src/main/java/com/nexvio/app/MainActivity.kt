@@ -15,6 +15,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.widget.FrameLayout
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -989,7 +996,118 @@ private fun formatPlayerTime(milliseconds: Long): String {
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(totalSeconds / 60, seconds)
 }
 
+@Composable
+private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var webView by remember(channel.id) { mutableStateOf<WebView?>(null) }
+    var isFullscreen by remember(channel.id) { mutableStateOf(false) }
+    var exitFullscreen by remember(channel.id) { mutableStateOf<(() -> Unit)?>(null) }
+
+    BackHandler {
+        if (isFullscreen) exitFullscreen?.invoke() else onBack()
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                removeAllViews()
+                destroy()
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF101014)).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable {
+                if (isFullscreen) exitFullscreen?.invoke() else onBack()
+            }.padding(end = 16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(channel.category ?: "Provider player", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Embedded stream", color = Color(0xFF9A9AA3), fontSize = 11.sp)
+            }
+        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { viewContext ->
+                val container = FrameLayout(viewContext)
+                val playerWebView = WebView(viewContext)
+                webView = playerWebView
+                playerWebView.setBackgroundColor(android.graphics.Color.BLACK)
+                playerWebView.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    loadsImagesAutomatically = true
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    setSupportMultipleWindows(false)
+                    javaScriptCanOpenWindowsAutomatically = false
+                    allowFileAccess = false
+                    allowContentAccess = false
+                }
+                CookieManager.getInstance().setAcceptThirdPartyCookies(playerWebView, true)
+                playerWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                        val scheme = Uri.parse(url).scheme?.lowercase()
+                        return scheme != "http" && scheme != "https"
+                    }
+                }
+                playerWebView.webChromeClient = object : WebChromeClient() {
+                    private var customView: View? = null
+                    private var customViewCallback: CustomViewCallback? = null
+
+                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                        if (customView != null) {
+                            callback.onCustomViewHidden()
+                            return
+                        }
+                        customView = view
+                        customViewCallback = callback
+                        playerWebView.visibility = View.GONE
+                        container.addView(view, FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        ))
+                        isFullscreen = true
+                        exitFullscreen = { onHideCustomView() }
+                    }
+
+                    override fun onHideCustomView() {
+                        customView?.let { container.removeView(it) }
+                        customView = null
+                        playerWebView.visibility = View.VISIBLE
+                        customViewCallback?.onCustomViewHidden()
+                        customViewCallback = null
+                        isFullscreen = false
+                        exitFullscreen = null
+                    }
+                }
+                container.addView(playerWebView, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                ))
+                playerWebView.loadUrl(channel.streamUrl)
+                container
+            },
+            update = { container ->
+                val currentWebView = webView
+                if (currentWebView != null && currentWebView.url != channel.streamUrl && currentWebView.url != "about:blank") {
+                    currentWebView.loadUrl(channel.streamUrl)
+                }
+            }
+        )
+    }
+}
+
 @Composable private fun PlayerScreen(channel: TvChannel, profileId: String, queue: List<TvChannel> = emptyList(), queueIndex: Int = 0, onQueueMove: (Int) -> Unit = {}, onBack:()->Unit) {
+    if (channel.category.equals("VidFast", ignoreCase = true) || channel.category.equals("VidSrc", ignoreCase = true)) {
+        EmbeddedProviderPlayerScreen(channel, onBack)
+        return
+    }
     val context = LocalContext.current
     val playerPrefs = remember(context) { settingsPrefs(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
