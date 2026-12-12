@@ -185,7 +185,7 @@ internal object NuvioScraperEngine {
                                 else -> fetchText(fileUrl, MAX_BYTES)
                             }
                         } catch (e: Exception) {
-                            val builtIn = providerName.equals("Vidlink", true) || providerName.equals("Vixsrc", true)
+                            val builtIn = providerName.equals("Vidlink", true) || providerName.equals("Vixsrc", true) || providerName.equals("VidFast", true) || providerName.equals("VidSrc", true)
                             onStatus(providerName + ": " + (if (builtIn) "bundled provider load error" else "network/download error") + " — " + (e.message ?: "provider load error"))
                             return@withPermit
                         }
