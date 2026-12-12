@@ -1058,9 +1058,9 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                 }
                 playerWebView.webChromeClient = object : WebChromeClient() {
                     private var customView: View? = null
-                    private var customViewCallback: CustomViewCallback? = null
+                    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                    override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
                         if (customView != null) {
                             callback.onCustomViewHidden()
                             return
