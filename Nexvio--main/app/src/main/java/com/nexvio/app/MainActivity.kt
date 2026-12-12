@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -428,6 +430,7 @@ class MainActivity : ComponentActivity() {
                         "Home" -> HomeScreen(profileId = activeProfileId, onOpen={ item -> searchKind = if (item == "Series") "tv" else "movie"; current = if (item == "Live TV") "Live TV" else "Search" }, onDetail={detail=it}, onPlay={ playing=it }, onTitleSelected={ selectedTitle = it })
                         "Search" -> TmdbCatalogueScreen(searchKind, onPlay = { playing = it }, onTitleSelected = { selectedTitle = it }, profileId = activeProfileId)
                         "Live TV" -> LiveScreen(onDetail={detail=it}, onPlay={ playing=it })
+                        "Sports" -> SportsScreen(onPlay = { playing = it })
                         "Library" -> OfflineLibraryScreen(onPlay = { playbackQueue = emptyList(); playing = it }, onPlayQueue = { queue, index -> playDownloadQueue(queue, index) }, profileId = activeProfileId, onTitleSelected = { selectedTitle = it })
                         else -> SettingsScreen(onDetail={ item ->
                         if (item == "Switch Profile") {
@@ -458,7 +461,7 @@ class MainActivity : ComponentActivity() {
                         .padding(horizontal = 5.dp, vertical = if (navStyle == "Compact") 2.dp else 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("Home","Search","Live TV","Library","Profile").forEach { item ->
+                    listOf("Home","Search","Live TV","Sports","Library","Profile").forEach { item ->
                         val selected = current == item && selectedTitle == null && detail == null
                         Column(
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(32.dp))
@@ -468,7 +471,7 @@ class MainActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (navStyle == "Compact") 1.dp else 4.dp)
                         ) {
-                            Text(when(item) { "Home" -> "⌂"; "Search" -> "⌕"; "Live TV" -> "⊙"; "Library" -> "▤"; else -> "●" },
+                            Text(when(item) { "Home" -> "⌂"; "Search" -> "⌕"; "Live TV" -> "⊙"; "Sports" -> "⚽"; "Library" -> "▤"; else -> "●" },
                                 color = if (selected) Accent else Muted, fontSize = if (navStyle == "Compact") 18.sp else 21.sp, lineHeight = 23.sp)
                             if (navStyle != "Minimal") Text(item, color = if (selected) Accent else Muted, fontSize = if (navStyle == "Compact") 9.sp else 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                         }
