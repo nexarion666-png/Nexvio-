@@ -942,7 +942,7 @@ private fun StreamDiscoverySection(item: TmdbTitle, seasonNumber: Int, episodeNu
                     !installedAddon.optString("id").contains("vidnest", ignoreCase = true) &&
                     !installedAddon.optString("name").contains("vidnest", ignoreCase = true)
             }
-            .map { it.optString("name").ifBlank { "Add-on" } } + listOf("Vidlink", "Vixsrc")).distinct()
+            .map { it.optString("name").ifBlank { "Add-on" } } + listOf("Vidlink", "Vixsrc", "VidFast", "VidSrc")).distinct()
     }
     val providerStatuses = remember(item.id, item.mediaType) { androidx.compose.runtime.mutableStateMapOf<String, String>().apply { addonNames.forEach { put(it, "Waiting") } } }
     var loading by remember(item.id, item.mediaType) { mutableStateOf(false) }
@@ -1141,7 +1141,11 @@ private fun StreamDiscoverySection(item: TmdbTitle, seasonNumber: Int, episodeNu
                                 preferredVideoHeight = Regex("(?i)(2160|1080|720|480|360)P").find(stream.quality)?.value?.dropLast(1)?.toIntOrNull()
                             ))
                             },
-                            onLongClick = { downloadTarget = stream }
+                            onLongClick = {
+                                if (stream.addonName.equals("VidFast", true) || stream.addonName.equals("VidSrc", true)) {
+                                    downloadMessage = stream.addonName + " provides an in-app player, not a direct downloadable media file."
+                                } else downloadTarget = stream
+                            }
                         ).padding(if (compactStreamRows) 8.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
