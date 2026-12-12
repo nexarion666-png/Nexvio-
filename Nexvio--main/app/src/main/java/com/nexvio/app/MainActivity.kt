@@ -1032,7 +1032,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
             }
         }
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             factory = { viewContext ->
                 val container = FrameLayout(viewContext)
                 val playerWebView = WebView(viewContext)
@@ -1092,12 +1092,6 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                 ))
                 playerWebView.loadUrl(channel.streamUrl)
                 container
-            },
-            update = { container ->
-                val currentWebView = webView
-                if (currentWebView != null && currentWebView.url != channel.streamUrl && currentWebView.url != "about:blank") {
-                    currentWebView.loadUrl(channel.streamUrl)
-                }
             }
         )
     }
