@@ -130,6 +130,8 @@ internal object NuvioScraperEngine {
                         !providerName.contains("vidnest", ignoreCase = true) &&
                         !providerName.equals("Vidlink", ignoreCase = true) &&
                         !providerName.equals("Vixsrc", ignoreCase = true) &&
+                        !providerName.equals("VidFast", ignoreCase = true) &&
+                        !providerName.equals("VidSrc", ignoreCase = true) &&
                         it.enabled &&
                         (providerFilter == null || providerName.equals(providerFilter, true)) &&
                         providerName !in disabledProviders
@@ -145,6 +147,16 @@ internal object NuvioScraperEngine {
             disabledProviders.none { it.equals("Vixsrc", ignoreCase = true) }
         ) {
             providers.add(listOf("Nexvio Built-in", "Vixsrc", "asset:vixsrc.js", false))
+        }
+        if ((providerFilter == null || "VidFast".equals(providerFilter, ignoreCase = true)) &&
+            disabledProviders.none { it.equals("VidFast", ignoreCase = true) }
+        ) {
+            providers.add(listOf("Nexvio Built-in", "VidFast", "asset:vidfast.js", false))
+        }
+        if ((providerFilter == null || "VidSrc".equals(providerFilter, ignoreCase = true)) &&
+            disabledProviders.none { it.equals("VidSrc", ignoreCase = true) }
+        ) {
+            providers.add(listOf("Nexvio Built-in", "VidSrc", "asset:vidsrc.js", false))
         }
         val results = java.util.Collections.synchronizedList(mutableListOf<NuvioDiscoveredStream>())
         val publishLock = kotlinx.coroutines.sync.Mutex()
@@ -166,6 +178,10 @@ internal object NuvioScraperEngine {
                                     context.assets.open("vidlink.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
                                 providerName.equals("Vixsrc", ignoreCase = true) ->
                                     context.assets.open("vixsrc.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                providerName.equals("VidFast", ignoreCase = true) ->
+                                    context.assets.open("vidfast.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                providerName.equals("VidSrc", ignoreCase = true) ->
+                                    context.assets.open("vidsrc.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
                                 else -> fetchText(fileUrl, MAX_BYTES)
                             }
                         } catch (e: Exception) {
@@ -290,7 +306,9 @@ internal object NuvioScraperEngine {
                             val title = o.optString("title").ifBlank { o.optString("name") }.ifBlank { o.optString("label") }.ifBlank { name }
                             val size = o.optString("size")
                             val qualitySource = listOf("quality","resolution","label","name","title","description").map { o.optString(it) }.plus(url).joinToString(" ")
-                            val quality = Regex("(?i)(2160p|4k|1080p|720p|480p|360p)").find(qualitySource)?.value?.uppercase() ?: "$host${if (size.isNotBlank()) " • $size" else ""}"
+                            val detectedQuality = Regex("(?i)(2160p|4k|1080p|720p|480p|360p)").find(qualitySource)?.value?.uppercase()
+                            val declaredQuality = o.optString("quality").trim()
+                            val quality = detectedQuality ?: declaredQuality.takeIf { it.isNotBlank() } ?: "$host${if (size.isNotBlank()) " • $size" else ""}"
                             val headerObject = o.optJSONObject("headers")
                             val headers = headerObject?.let { obj -> buildMap { val keys = obj.keys(); while (keys.hasNext()) { val key = keys.next(); put(key, obj.optString(key)) } } }.orEmpty()
                             NuvioDiscoveredStream(name, title, url, quality, headers)
