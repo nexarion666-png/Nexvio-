@@ -1101,7 +1101,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
 }
 
 @Composable private fun PlayerScreen(channel: TvChannel, profileId: String, queue: List<TvChannel> = emptyList(), queueIndex: Int = 0, onQueueMove: (Int) -> Unit = {}, onBack:()->Unit) {
-    if (channel.category.equals("VidFast", ignoreCase = true) || channel.category.equals("VidSrc", ignoreCase = true)) {
+    if (channel.category.equals("VidFast", ignoreCase = true) || channel.category.equals("VidSrc", ignoreCase = true) || (channel.category.equals("Sports Streams", ignoreCase = true) && !Uri.parse(channel.streamUrl).path.orEmpty().substringBeforeLast("?").matches(Regex("(?i).*\\.(m3u8|mpd|mp4|mkv|webm|ts|m4v)$")))) {
         EmbeddedProviderPlayerScreen(channel, onBack)
         return
     }
