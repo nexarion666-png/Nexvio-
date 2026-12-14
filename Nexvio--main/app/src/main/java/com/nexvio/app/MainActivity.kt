@@ -19,6 +19,9 @@ import android.view.View
 import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -1005,6 +1008,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
     var webView by remember(channel.id) { mutableStateOf<WebView?>(null) }
     var isFullscreen by remember(channel.id) { mutableStateOf(false) }
     var exitFullscreen by remember(channel.id) { mutableStateOf<(() -> Unit)?>(null) }
+    var pageError by remember(channel.id) { mutableStateOf<String?>(null) }
 
     BackHandler {
         if (isFullscreen) exitFullscreen?.invoke() else onBack()
@@ -1044,6 +1048,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                 playerWebView.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
+                    databaseEnabled = true
                     mediaPlaybackRequiresUserGesture = false
                     loadsImagesAutomatically = true
                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -1051,17 +1056,36 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     javaScriptCanOpenWindowsAutomatically = false
                     allowFileAccess = false
                     allowContentAccess = false
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
                 }
+                playerWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(playerWebView, true)
                 playerWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val scheme = request.url.scheme?.lowercase()
+                        return scheme != "http" && scheme != "https"
+                    }
+
+                    @Suppress("DEPRECATION")
                     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
                         val scheme = Uri.parse(url).scheme?.lowercase()
                         return scheme != "http" && scheme != "https"
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) pageError = error.description?.toString() ?: "The embedded player page could not load."
                     }
                 }
                 playerWebView.webChromeClient = object : WebChromeClient() {
                     private var customView: View? = null
                     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+
+                    override fun onPermissionRequest(request: PermissionRequest) {
+                        val allowed = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }.toTypedArray()
+                        if (allowed.isNotEmpty()) request.grant(allowed) else request.deny()
+                    }
 
                     override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
                         if (customView != null) {
@@ -1093,10 +1117,16 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                playerWebView.loadUrl(channel.streamUrl)
+                val embedUrl = channel.streamUrl
+                val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0;background:#000}</style></head><body><iframe src="$embedUrl" title="Nexvio video player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></body></html>"""
+                val base = Uri.parse(embedUrl).let { it.scheme + "://" + it.authority + "/" }
+                playerWebView.loadDataWithBaseURL(base, html, "text/html", "UTF-8", null)
                 container
             }
         )
+        pageError?.let { message ->
+            Text("Player page error: $message", color = Color(0xFFFF7777), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color(0xFF201010)).padding(8.dp))
+        }
     }
 }
 
