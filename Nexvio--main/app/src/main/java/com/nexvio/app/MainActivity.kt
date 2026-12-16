@@ -1079,12 +1079,14 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     }
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) pageError = "Page load failed: " + (error.description?.toString() ?: "unknown WebView error")
+                        if (request.isForMainFrame) {
+                            pageError = "Player page failed: " + (error.description?.toString() ?: "unknown WebView error")
+                        }
                     }
 
                     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
                         if (request.isForMainFrame && response.statusCode >= 400) {
-                            pageError = "Provider returned HTTP " + response.statusCode
+                            pageError = "Player page returned HTTP " + response.statusCode
                         }
                     }
                 }
@@ -1092,8 +1094,17 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     private var customView: View? = null
                     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
+                    override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                        if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                            pageError = "Player script error: " + message.message().take(180)
+                        }
+                        return true
+                    }
+
                     override fun onPermissionRequest(request: PermissionRequest) {
-                        val allowed = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }.toTypedArray()
+                        val allowed = request.resources.filter {
+                            it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                        }.toTypedArray()
                         if (allowed.isNotEmpty()) request.grant(allowed) else request.deny()
                     }
 
@@ -1127,15 +1138,48 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                // Load the provider's embed page as the WebView's top-level document.
-                // Wrapping it in loadDataWithBaseURL + a nested iframe can leave some
-                // providers black-screened in Android WebView due to frame/CSP policies.
-                playerWebView.loadUrl(channel.streamUrl)
+
+                // These providers document iframe embedding and require the iframe's
+                // allow-list for autoplay, fullscreen, encrypted media and PiP.
+                val iframeDocument = """
+                    <!doctype html>
+                    <html>
+                    <head>
+                      <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+                      <style>
+                        html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+                        iframe { display:block; width:100%; height:100%; border:0; background:#000; }
+                      </style>
+                    </head>
+                    <body>
+                      <iframe id="provider-player"
+                        allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                        allowfullscreen
+                        webkitallowfullscreen
+                        referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                      <script>
+                        document.getElementById('provider-player').src = ${org.json.JSONObject.quote(channel.streamUrl)};
+                      </script>
+                    </body>
+                    </html>
+                """.trimIndent()
+                playerWebView.loadDataWithBaseURL(
+                    channel.streamUrl,
+                    iframeDocument,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
                 container
             }
         )
         pageError?.let { message ->
-            Text("Player page error: $message", color = Color(0xFFFF7777), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color(0xFF201010)).padding(8.dp))
+            Text(
+                message,
+                color = Color(0xFFFF7777),
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().background(Color(0xFF201010)).padding(8.dp)
+            )
         }
     }
 }
