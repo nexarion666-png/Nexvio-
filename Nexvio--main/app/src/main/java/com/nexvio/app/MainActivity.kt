@@ -1074,8 +1074,18 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                         return scheme != "http" && scheme != "https"
                     }
 
+                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        pageError = null
+                    }
+
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) pageError = error.description?.toString() ?: "The embedded player page could not load."
+                        if (request.isForMainFrame) pageError = "Page load failed: " + (error.description?.toString() ?: "unknown WebView error")
+                    }
+
+                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                        if (request.isForMainFrame && response.statusCode >= 400) {
+                            pageError = "Provider returned HTTP " + response.statusCode
+                        }
                     }
                 }
                 playerWebView.webChromeClient = object : WebChromeClient() {
@@ -1117,10 +1127,10 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                val embedUrl = channel.streamUrl
-                val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0;background:#000}</style></head><body><iframe src="$embedUrl" title="Nexvio video player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></body></html>"""
-                val base = Uri.parse(embedUrl).let { it.scheme + "://" + it.authority + "/" }
-                playerWebView.loadDataWithBaseURL(base, html, "text/html", "UTF-8", null)
+                // Load the provider's embed page as the WebView's top-level document.
+                // Wrapping it in loadDataWithBaseURL + a nested iframe can leave some
+                // providers black-screened in Android WebView due to frame/CSP policies.
+                playerWebView.loadUrl(channel.streamUrl)
                 container
             }
         )
