@@ -299,7 +299,10 @@ class MainActivity : ComponentActivity() {
             Modifier.fillMaxSize().navigationBarsPadding().imePadding()
                  .then(if (homeFullBleed) Modifier else Modifier.statusBarsPadding())
                 .background(Brush.linearGradient(listOf(Color(0xFF111C2B), Color(0xFF080B12), Color(0xFF17101A))))
-                .hazeSource(state = hazeState),
+                // The video player sits inside this surface. Recording a live video + the
+                // controls overlay into Haze's source layer every frame can leave the overlay
+                // un-drawn after it hides, so skip the Haze source while a video is playing.
+                .then(if (playing == null) Modifier.hazeSource(state = hazeState) else Modifier),
             color = Color.Transparent
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -1825,12 +1828,9 @@ private fun formatPlayerTime(milliseconds: Long): String {
                     }
                 }
             } else {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 180)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 220)),
-                    modifier = Modifier.fillMaxSize()
-                ) {
+                // Plain conditional (no enter/exit animation) so the controls can never get
+                // stuck invisible because of an animation that does not run.
+                if (controlsVisible) {
                     Box(Modifier.fillMaxSize()) {
                         Row(
                             Modifier.align(Alignment.Center)
