@@ -1886,49 +1886,62 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                         if (view.player !== player) view.player = player
                     },
                     onRelease = { view -> view.player = null },
+                    modifier = if (selectedVideoAspectRatio == null) {
+                        if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    } else if (selectedVideoAspectRatio <= 16f / 9f) {
+                        Modifier.fillMaxHeight().aspectRatio(selectedVideoAspectRatio)
+                    } else {
+                        Modifier.fillMaxWidth().aspectRatio(selectedVideoAspectRatio)
+                    }
+                )
+                // Observe gestures in a Compose layer above PlayerView instead of attaching
+                // pointerInput to AndroidView, whose native touch dispatch can swallow taps.
+                Box(
                     modifier = (if (selectedVideoAspectRatio == null) {
-                            if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        } else if (selectedVideoAspectRatio <= 16f / 9f) {
-                            Modifier.fillMaxHeight().aspectRatio(selectedVideoAspectRatio)
-                        } else {
-                            Modifier.fillMaxWidth().aspectRatio(selectedVideoAspectRatio)
-                        }).pointerInput(player) {
-                            detectTapGestures(
-                                onTap = { if (screenLocked) lockHintVisible = true else { controlsVisible = !controlsVisible; controlsInteraction++ } },
-                                onDoubleTap = { offset ->
-                                    if (!screenLocked) {
-                                        val active = player
-                                        if (active != null && active.isCurrentMediaItemSeekable) {
-                                            if (offset.x < size.width / 2f) active.seekBack() else active.seekForward()
-                                        }
-                                        revealControls()
+                        if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    } else if (selectedVideoAspectRatio <= 16f / 9f) {
+                        Modifier.fillMaxHeight().aspectRatio(selectedVideoAspectRatio)
+                    } else {
+                        Modifier.fillMaxWidth().aspectRatio(selectedVideoAspectRatio)
+                    }).pointerInput(player, screenLocked) {
+                        detectTapGestures(
+                            onTap = {
+                                if (screenLocked) lockHintVisible = true
+                                else { controlsVisible = !controlsVisible; controlsInteraction++ }
+                            },
+                            onDoubleTap = { offset ->
+                                if (!screenLocked) {
+                                    val active = player
+                                    if (active != null && active.isCurrentMediaItemSeekable) {
+                                        if (offset.x < size.width / 2f) active.seekBack() else active.seekForward()
                                     }
+                                    revealControls()
                                 }
-                            )
-                        }.pointerInput(player, activity, audioManager) {
-                            detectVerticalDragGestures { change, dragAmount ->
-                                if (!touchGesturesEnabled || screenLocked || kotlin.math.abs(dragAmount) < 0.5f) return@detectVerticalDragGestures
-                                val width = size.width.toFloat().coerceAtLeast(1f)
-                                val x = change.position.x
-                                if (x < width / 2f) {
-                                    val window = activity?.window
-                                    if (window != null) {
-                                        val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: brightnessLevel
-                                        brightnessLevel = (current - dragAmount / 900f).coerceIn(0.05f, 1f)
-                                        window.attributes = window.attributes.apply { screenBrightness = brightnessLevel }
-                                        gestureKind = "brightness"; gestureLevel = brightnessLevel; gestureVisible = true; gestureTick++
-                                    }
-                                } else {
-                                    val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                    val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    val step = if (kotlin.math.abs(dragAmount) >= 1f) kotlin.math.ceil(kotlin.math.abs(dragAmount) / 24f).toInt().coerceAtLeast(1) else 1
-                                    val newVolume = if (dragAmount < 0f) (currentVolume + step).coerceAtMost(maxVolume) else (currentVolume - step).coerceAtLeast(0)
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
-                                    gestureKind = "volume"; gestureLevel = newVolume.toFloat() / maxVolume; gestureVisible = true; gestureTick++
-                                }
-                                change.consume()
                             }
+                        )
+                    }.pointerInput(player, activity, audioManager, screenLocked, touchGesturesEnabled) {
+                        detectVerticalDragGestures { change, dragAmount ->
+                            if (!touchGesturesEnabled || screenLocked || kotlin.math.abs(dragAmount) < 0.5f) return@detectVerticalDragGestures
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            if (change.position.x < width / 2f) {
+                                val window = activity?.window
+                                if (window != null) {
+                                    val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: brightnessLevel
+                                    brightnessLevel = (current - dragAmount / 900f).coerceIn(0.05f, 1f)
+                                    window.attributes = window.attributes.apply { screenBrightness = brightnessLevel }
+                                    gestureKind = "brightness"; gestureLevel = brightnessLevel; gestureVisible = true; gestureTick++
+                                }
+                            } else {
+                                val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                val step = if (kotlin.math.abs(dragAmount) >= 1f) kotlin.math.ceil(kotlin.math.abs(dragAmount) / 24f).toInt().coerceAtLeast(1) else 1
+                                val newVolume = if (dragAmount < 0f) (currentVolume + step).coerceAtMost(maxVolume) else (currentVolume - step).coerceAtLeast(0)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
+                                gestureKind = "volume"; gestureLevel = newVolume.toFloat() / maxVolume; gestureVisible = true; gestureTick++
+                            }
+                            change.consume()
                         }
+                    }
                 )
             }
             if (isBuffering && playbackError == null && playerPrefs.getBoolean("playback_loading_overlay", true)) CircularProgressIndicator(color = Accent)
