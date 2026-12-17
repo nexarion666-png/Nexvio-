@@ -1636,7 +1636,7 @@ private fun formatPlayerTime(milliseconds: Long): String {
         Box((if (fullscreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f)).background(Color.Black), contentAlignment=Alignment.Center) {
             if (player != null) {
                 AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply {
+                    factory = { ctx -> (android.view.LayoutInflater.from(ctx).inflate(R.layout.nexvio_player_view, null, false) as PlayerView).apply {
                         useController = false
                         resizeMode = when (playerPrefs.getString("playback_resize", "Fit")) {
                             "Fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
