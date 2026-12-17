@@ -1312,9 +1312,8 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
             }
         }
     }
-    BackHandler(enabled = fullscreen) {
-        fullscreenOverride = false
-    }
+    // Back is handled by the app-level player handler so one press closes playback.
+    // Do not consume Back here to exit fullscreen first.
 
     // Create/release the player in an effect, never while Compose is evaluating a
     // remember block. The URI is passed through unchanged; only known HLS paths
