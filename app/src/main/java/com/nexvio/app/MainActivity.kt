@@ -152,8 +152,41 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /** Outlives the activity so the final sync can finish after the screen goes away. */
 private val exitSyncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
+/**
+ * Activity-level tap detector for the video player. It sees every touch before any view or
+ * Compose layer does, so it can always reveal the playback controls even if a layer above or
+ * below the video swallows the touch. PlayerScreen registers [onTap] while it is on screen.
+ */
+internal object PlayerTapRelay {
+    @Volatile var onTap: (() -> Unit)? = null
+    private var tracking = false
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+
+    fun onTouch(ev: android.view.MotionEvent, touchSlop: Int) {
+        if (onTap == null) { tracking = false; return }
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { tracking = true; downX = ev.x; downY = ev.y; downAt = ev.eventTime }
+            android.view.MotionEvent.ACTION_POINTER_DOWN, android.view.MotionEvent.ACTION_CANCEL -> tracking = false
+            android.view.MotionEvent.ACTION_MOVE ->
+                if (tracking && (kotlin.math.abs(ev.x - downX) > touchSlop || kotlin.math.abs(ev.y - downY) > touchSlop)) tracking = false
+            android.view.MotionEvent.ACTION_UP -> {
+                val isTap = tracking && ev.eventTime - downAt < 350L
+                tracking = false
+                if (isTap) onTap?.invoke()
+            }
+        }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var foregroundSyncJob: Job? = null
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        PlayerTapRelay.onTouch(ev, android.view.ViewConfiguration.get(this).scaledTouchSlop)
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1001,9 +1034,22 @@ private fun formatPlayerTime(milliseconds: Long): String {
     var gestureLevel by remember { mutableFloatStateOf(0f) }
     var gestureTick by remember { mutableIntStateOf(0) }
     var lockHintVisible by remember(channel.id) { mutableStateOf(false) }
+    var lastRelayRevealAt by remember(channel.id) { mutableLongStateOf(0L) }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
     fun revealControls() { controlsVisible = true; controlsInteraction++ }
+    // Reliable "tap to show controls": registered at Activity level so it works even when the
+    // Compose tap layer misses the touch. It only acts when controls are hidden; hiding them and
+    // double-tap seeking stay with the Compose gesture layer below.
+    DisposableEffect(channel.id) {
+        PlayerTapRelay.onTap = {
+            if (!screenLocked && !controlsVisible) {
+                lastRelayRevealAt = android.os.SystemClock.uptimeMillis()
+                revealControls()
+            }
+        }
+        onDispose { PlayerTapRelay.onTap = null }
+    }
     fun showPlayerMessage(message: String) { android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show() }
     fun openTrackDialog(trackType: Int, title: String, showDisableOption: Boolean = false) {
         val active = player ?: run { showPlayerMessage("Player is not ready yet."); return }
@@ -1680,7 +1726,7 @@ private fun formatPlayerTime(milliseconds: Long): String {
                             detectTapGestures(
                                 onTap = {
                                     if (screenLocked) lockHintVisible = true
-                                    else { controlsVisible = !controlsVisible; controlsInteraction++ }
+                                    else if (android.os.SystemClock.uptimeMillis() - lastRelayRevealAt > 700L) { controlsVisible = !controlsVisible; controlsInteraction++ }
                                 },
                                 onDoubleTap = { offset ->
                                     if (!screenLocked) {
