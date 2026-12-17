@@ -1240,6 +1240,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
     var lockHintVisible by remember(channel.id) { mutableStateOf(false) }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val touchGesturesEnabled = runCatching { playerPrefs.getBoolean("playback_touch_gestures", true) }.getOrDefault(false)
+    var playerGestureDetector by remember(channel.id) { mutableStateOf<android.view.GestureDetector?>(null) }
 
     fun revealControls() { controlsVisible = true; controlsInteraction++ }
     fun showPlayerMessage(message: String) { android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show() }
@@ -1848,7 +1849,13 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
         Box((if (fullscreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f)).background(Color.Black), contentAlignment=Alignment.Center) {
             if (player != null) {
                 AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply {
+                    factory = { ctx -> object : PlayerView(ctx) {
+                        // Observe touch events before PlayerView child views can consume them.
+                        override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                            playerGestureDetector?.onTouchEvent(event)
+                            return super.dispatchTouchEvent(event)
+                        }
+                    }.apply {
                         useController = false
                         resizeMode = when {
                             videoAspectRatioChoice == "Stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -1887,7 +1894,7 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                         // PlayerView is an Android View hosted by AndroidView. Handle gestures
                         // in its native touch dispatch path so taps cannot be lost between
                         // Android's View hierarchy and Compose pointer input.
-                        val gestureDetector = android.view.GestureDetector(
+                        playerGestureDetector = android.view.GestureDetector(
                             view.context,
                             object : android.view.GestureDetector.SimpleOnGestureListener() {
                                 override fun onDown(e: android.view.MotionEvent): Boolean = true
@@ -1936,10 +1943,6 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                                 }
                             }
                         )
-                        view.setOnTouchListener { _, event ->
-                            gestureDetector.onTouchEvent(event)
-                            true
-                        }
                     },
                     onRelease = { view -> view.player = null },
                     modifier = if (selectedVideoAspectRatio == null) {
