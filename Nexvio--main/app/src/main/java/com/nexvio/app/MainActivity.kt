@@ -1903,9 +1903,9 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                                 object : android.view.GestureDetector.SimpleOnGestureListener() {
                                     override fun onDown(e: android.view.MotionEvent): Boolean = true
     
-                                    override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                                    override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
                                         if (screenLocked) lockHintVisible = true
-                                        else { controlsVisible = !controlsVisible; controlsInteraction++ }
+                                        else { controlsVisible = true; controlsInteraction++ }
                                         return true
                                     }
     
