@@ -1856,7 +1856,10 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                             return super.dispatchTouchEvent(event)
                         }
                     }.apply {
-                        useController = false
+                        // Keep Media3's native controller enabled as the reliable playback-control layer.
+                        // The Compose overlay remains responsible for Nexvio-specific actions and menus.
+                        useController = true
+                        controllerShowTimeoutMs = 3_500
                         resizeMode = when {
                             videoAspectRatioChoice == "Stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                             selectedVideoAspectRatio != null -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
