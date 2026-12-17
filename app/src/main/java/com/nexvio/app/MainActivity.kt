@@ -1669,10 +1669,19 @@ private fun formatPlayerTime(milliseconds: Long): String {
                         if (view.player !== player) view.player = player
                     },
                     onRelease = { view -> view.player = null },
-                    modifier = (if (fullscreen) Modifier.fillMaxSize()
-                        else Modifier.fillMaxWidth().aspectRatio(16f / 9f)).pointerInput(player) {
+                    modifier = if (fullscreen) Modifier.fillMaxSize()
+                        else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                )
+                // Keep gesture detection in Compose, separate from AndroidView's native
+                // PlayerView touch dispatch. This makes single taps reliable for every source.
+                Box(
+                    Modifier.fillMaxSize()
+                        .pointerInput(player, screenLocked) {
                             detectTapGestures(
-                                onTap = { if (screenLocked) lockHintVisible = true else { controlsVisible = !controlsVisible; controlsInteraction++ } },
+                                onTap = {
+                                    if (screenLocked) lockHintVisible = true
+                                    else { controlsVisible = !controlsVisible; controlsInteraction++ }
+                                },
                                 onDoubleTap = { offset ->
                                     if (!screenLocked) {
                                         val active = player
@@ -1683,12 +1692,12 @@ private fun formatPlayerTime(milliseconds: Long): String {
                                     }
                                 }
                             )
-                        }.pointerInput(player, activity, audioManager) {
+                        }
+                        .pointerInput(player, activity, audioManager, screenLocked) {
                             detectVerticalDragGestures { change, dragAmount ->
                                 if (screenLocked || kotlin.math.abs(dragAmount) < 0.5f) return@detectVerticalDragGestures
                                 val width = size.width.toFloat().coerceAtLeast(1f)
-                                val x = change.position.x
-                                if (x < width / 2f) {
+                                if (change.position.x < width / 2f) {
                                     val window = activity?.window
                                     if (window != null) {
                                         val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: brightnessLevel
