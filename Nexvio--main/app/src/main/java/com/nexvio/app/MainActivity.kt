@@ -1894,57 +1894,65 @@ private fun EmbeddedProviderPlayerScreen(channel: TvChannel, onBack: () -> Unit)
                         // PlayerView is an Android View hosted by AndroidView. Handle gestures
                         // in its native touch dispatch path so taps cannot be lost between
                         // Android's View hierarchy and Compose pointer input.
-                        playerGestureDetector = android.view.GestureDetector(
-                            view.context,
-                            object : android.view.GestureDetector.SimpleOnGestureListener() {
-                                override fun onDown(e: android.view.MotionEvent): Boolean = true
-
-                                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
-                                    if (screenLocked) lockHintVisible = true
-                                    else { controlsVisible = !controlsVisible; controlsInteraction++ }
-                                    return true
-                                }
-
-                                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
-                                    if (!screenLocked) {
-                                        val active = player
-                                        if (active != null && active.isCurrentMediaItemSeekable) {
-                                            if (e.x < view.width / 2f) active.seekBack() else active.seekForward()
-                                        }
-                                        revealControls()
+                        // AndroidView.update runs on every Compose recomposition. Only create
+                        // the detector once: assigning a fresh detector to Compose state here
+                        // caused an endless update/recomposition loop and unreliable tap handling.
+                        if (playerGestureDetector == null) {
+                            playerGestureDetector = android.view.GestureDetector(
+                                view.context,
+                                object : android.view.GestureDetector.SimpleOnGestureListener() {
+                                    override fun onDown(e: android.view.MotionEvent): Boolean = true
+    
+                                    override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                                        if (screenLocked) lockHintVisible = true
+                                        else { controlsVisible = !controlsVisible; controlsInteraction++ }
+                                        return true
                                     }
-                                    return true
-                                }
-
-                                override fun onScroll(
-                                    e1: android.view.MotionEvent?,
-                                    e2: android.view.MotionEvent,
-                                    distanceX: Float,
-                                    distanceY: Float
-                                ): Boolean {
-                                    if (!touchGesturesEnabled || screenLocked || kotlin.math.abs(distanceY) < 0.5f) return false
-                                    if (e2.x < view.width / 2f) {
-                                        val window = activity?.window
-                                        if (window != null) {
-                                            val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: brightnessLevel
-                                            brightnessLevel = (current + distanceY / 900f).coerceIn(0.05f, 1f)
-                                            window.attributes = window.attributes.apply { screenBrightness = brightnessLevel }
-                                            gestureKind = "brightness"; gestureLevel = brightnessLevel; gestureVisible = true; gestureTick++
+    
+                                    override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                                        if (!screenLocked) {
+                                            val active = player
+                                            if (active != null && active.isCurrentMediaItemSeekable) {
+                                                if (e.x < view.width / 2f) active.seekBack() else active.seekForward()
+                                            }
+                                            revealControls()
                                         }
-                                    } else {
-                                        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                        val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                        val step = kotlin.math.ceil(kotlin.math.abs(distanceY) / 24f).toInt().coerceAtLeast(1)
-                                        val newVolume = if (distanceY > 0f) (currentVolume + step).coerceAtMost(maxVolume) else (currentVolume - step).coerceAtLeast(0)
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
-                                        gestureKind = "volume"; gestureLevel = newVolume.toFloat() / maxVolume; gestureVisible = true; gestureTick++
+                                        return true
                                     }
-                                    return true
+    
+                                    override fun onScroll(
+                                        e1: android.view.MotionEvent?,
+                                        e2: android.view.MotionEvent,
+                                        distanceX: Float,
+                                        distanceY: Float
+                                    ): Boolean {
+                                        if (!touchGesturesEnabled || screenLocked || kotlin.math.abs(distanceY) < 0.5f) return false
+                                        if (e2.x < view.width / 2f) {
+                                            val window = activity?.window
+                                            if (window != null) {
+                                                val current = window.attributes.screenBrightness.takeIf { it >= 0f } ?: brightnessLevel
+                                                brightnessLevel = (current + distanceY / 900f).coerceIn(0.05f, 1f)
+                                                window.attributes = window.attributes.apply { screenBrightness = brightnessLevel }
+                                                gestureKind = "brightness"; gestureLevel = brightnessLevel; gestureVisible = true; gestureTick++
+                                            }
+                                        } else {
+                                            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                            val step = kotlin.math.ceil(kotlin.math.abs(distanceY) / 24f).toInt().coerceAtLeast(1)
+                                            val newVolume = if (distanceY > 0f) (currentVolume + step).coerceAtMost(maxVolume) else (currentVolume - step).coerceAtLeast(0)
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
+                                            gestureKind = "volume"; gestureLevel = newVolume.toFloat() / maxVolume; gestureVisible = true; gestureTick++
+                                        }
+                                        return true
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     },
-                    onRelease = { view -> view.player = null },
+                    onRelease = { view ->
+                        view.player = null
+                        playerGestureDetector = null
+                    },
                     modifier = if (selectedVideoAspectRatio == null) {
                         if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                     } else if (selectedVideoAspectRatio <= 16f / 9f) {
